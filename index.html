@@ -1,0 +1,692 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="マイ家計簿" />
+  <title>マイ家計簿</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <style>
+    :root {
+      --bg: #f4f6f9;
+      --card: #ffffff;
+      --text: #1c1c1e;
+      --sub: #8e8e93;
+      --primary: #007aff;
+      --expense: #ff3b30;
+      --income: #34c759;
+      --border: #e5e5ea;
+      --safe-top: env(safe-area-inset-top, 20px);
+      --safe-bottom: env(safe-area-inset-bottom, 20px);
+    }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Hiragino Sans", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      padding-top: var(--safe-top);
+      padding-bottom: calc(70px + var(--safe-bottom));
+    }
+    header {
+      background: var(--card);
+      padding: 12px 16px;
+      font-size: 18px;
+      font-weight: 700;
+      text-align: center;
+      border-bottom: 1px solid var(--border);
+      position: sticky;
+      top: 0;
+      z-index: 10;
+    }
+    .container { padding: 14px; max-width: 600px; margin: 0 auto; }
+    .view { display: none; }
+    .view.active { display: block; }
+    .card {
+      background: var(--card);
+      border-radius: 14px;
+      padding: 16px;
+      margin-bottom: 14px;
+      box-shadow: 0 1px 4px rgba(0,0,0,0.04);
+    }
+    .card-title { font-size: 14px; font-weight: 700; color: var(--sub); margin-bottom: 10px; }
+
+    /* Form */
+    .type-switch { display: flex; background: var(--bg); border-radius: 10px; padding: 3px; margin-bottom: 14px; }
+    .type-btn {
+      flex: 1; padding: 10px; border: none; background: transparent;
+      font-size: 15px; font-weight: 700; border-radius: 8px; color: var(--sub);
+    }
+    .type-btn.active.expense { background: var(--expense); color: #fff; }
+    .type-btn.active.income { background: var(--income); color: #fff; }
+
+    .form-group { margin-bottom: 12px; }
+    label { display: block; font-size: 12px; color: var(--sub); margin-bottom: 4px; font-weight: 600; }
+    input, select {
+      width: 100%; padding: 12px; font-size: 16px;
+      border: 1px solid var(--border); border-radius: 10px; background: #fff;
+    }
+    input[type="number"] { font-size: 22px; font-weight: 700; }
+    .btn-primary {
+      width: 100%; padding: 14px; background: var(--primary); color: #fff;
+      border: none; border-radius: 12px; font-size: 16px; font-weight: 700; margin-top: 6px;
+    }
+    .btn-danger {
+      background: #ffeceb; color: var(--expense); border: none;
+      padding: 6px 10px; border-radius: 8px; font-size: 12px; font-weight: 600;
+    }
+    .btn-sub {
+      background: var(--bg); color: var(--text); border: none;
+      padding: 8px 12px; border-radius: 8px; font-size: 13px; font-weight: 600;
+    }
+
+    /* Summary & Budget */
+    .summary-grid { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; text-align: center; }
+    .sum-box { background: var(--bg); padding: 10px 6px; border-radius: 10px; }
+    .sum-label { font-size: 11px; color: var(--sub); }
+    .sum-val { font-size: 15px; font-weight: 700; margin-top: 4px; }
+    .progress-wrap { background: var(--bg); height: 10px; border-radius: 99px; overflow: hidden; margin: 8px 0; }
+    .progress-bar { height: 100%; background: var(--primary); transition: width 0.3s; }
+    .progress-bar.over { background: var(--expense); }
+
+    /* Calendar */
+    .cal-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
+    .cal-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 3px; text-align: center; }
+    .cal-dow { font-size: 11px; color: var(--sub); padding-bottom: 4px; }
+    .cal-cell {
+      background: var(--bg); border-radius: 8px; min-height: 54px; padding: 4px 2px;
+      display: flex; flex-direction: column; justify-content: space-between; cursor: pointer;
+    }
+    .cal-cell.empty { background: transparent; cursor: default; }
+    .cal-cell.selected { outline: 2px solid var(--primary); background: #eef6ff; }
+    .cal-day { font-size: 12px; font-weight: 600; }
+    .cal-exp { font-size: 9px; color: var(--expense); font-weight: 700; overflow: hidden; }
+    .cal-inc { font-size: 9px; color: var(--income); font-weight: 700; overflow: hidden; }
+
+    /* List */
+    .tx-item {
+      display: flex; justify-content: space-between; align-items: center;
+      padding: 10px 0; border-bottom: 1px solid var(--border);
+    }
+    .tx-item:last-child { border-bottom: none; }
+    .tx-cat { font-weight: 700; font-size: 14px; }
+    .tx-memo { font-size: 12px; color: var(--sub); }
+    .tx-amt { font-weight: 700; font-size: 15px; text-align: right; }
+
+    /* Tab Bar */
+    nav {
+      position: fixed; bottom: 0; left: 0; right: 0;
+      background: rgba(255,255,255,0.95); backdrop-filter: blur(10px);
+      border-top: 1px solid var(--border);
+      display: flex; padding-bottom: var(--safe-bottom); z-index: 20;
+    }
+    .nav-item {
+      flex: 1; padding: 10px 4px; text-align: center; border: none; background: transparent;
+      color: var(--sub); font-size: 11px; font-weight: 600;
+    }
+    .nav-item.active { color: var(--primary); }
+    .nav-icon { font-size: 20px; display: block; margin-bottom: 2px; }
+
+    /* Modal */
+    .modal {
+      display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.4);
+      z-index: 50; align-items: flex-end;
+    }
+    .modal.open { display: flex; }
+    .modal-body {
+      background: #fff; width: 100%; border-radius: 20px 20px 0 0;
+      padding: 20px 16px calc(20px + var(--safe-bottom));
+    }
+  </style>
+</head>
+<body>
+
+<header id="headerTitle">入力</header>
+
+<div class="container">
+  <!-- 1. 入力タブ -->
+  <div id="view-input" class="view active">
+    <div class="card">
+      <div class="type-switch">
+        <button class="type-btn active expense" id="btnTypeExp" onclick="setType('expense')">支出</button>
+        <button class="type-btn income" id="btnTypeInc" onclick="setType('income')">収入</button>
+      </div>
+      <div class="form-group">
+        <label>金額（円）</label>
+        <input type="number" id="inAmount" inputmode="numeric" placeholder="0" />
+      </div>
+      <div class="form-group">
+        <label>日付</label>
+        <input type="date" id="inDate" />
+      </div>
+      <div class="form-group">
+        <label>カテゴリー</label>
+        <select id="inCategory"></select>
+      </div>
+      <div class="form-group">
+        <label>メモ（任意）</label>
+        <input type="text" id="inMemo" placeholder="例：スーパー、ランチ" />
+      </div>
+      <button class="btn-primary" onclick="addTransaction()">登録する</button>
+    </div>
+
+    <div class="card">
+      <div class="card-title">今月のサマリー</div>
+      <div class="summary-grid">
+        <div class="sum-box"><div class="sum-label">収入</div><div class="sum-val" id="homeInc" style="color:var(--income)">¥0</div></div>
+        <div class="sum-box"><div class="sum-label">支出</div><div class="sum-val" id="homeExp" style="color:var(--expense)">¥0</div></div>
+        <div class="sum-box"><div class="sum-label">残高</div><div class="sum-val" id="homeBal">¥0</div></div>
+      </div>
+      <div id="homeBudgetArea" style="margin-top:12px;"></div>
+    </div>
+  </div>
+
+  <!-- 2. カレンダータブ -->
+  <div id="view-calendar" class="view">
+    <div class="card">
+      <div class="cal-header">
+        <button class="btn-sub" onclick="changeMonth(-1)">◀ 前月</button>
+        <strong id="calMonthLabel"></strong>
+        <button class="btn-sub" onclick="changeMonth(1)">次月 ▶</button>
+      </div>
+      <div class="cal-grid" id="calGrid"></div>
+    </div>
+
+    <div class="card">
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
+        <span class="card-title" id="selectedDateLabel" style="margin:0;">選択日の明細</span>
+        <button class="btn-sub" onclick="quickAddOnSelectedDate()">＋ この日に登録</button>
+      </div>
+      <div id="dayTxList"></div>
+    </div>
+  </div>
+
+  <!-- 3. レポート・グラフタブ -->
+  <div id="view-report" class="view">
+    <div class="card">
+      <div class="type-switch">
+        <button class="type-btn active expense" id="repModeMonth" onclick="setReportMode('month')">月間レポート</button>
+        <button class="type-btn expense" id="repModeYear" onclick="setReportMode('year')">年間レポート</button>
+      </div>
+      <div class="cal-header">
+        <button class="btn-sub" onclick="changeReportPeriod(-1)">◀</button>
+        <strong id="repPeriodLabel"></strong>
+        <button class="btn-sub" onclick="changeReportPeriod(1)">▶</button>
+      </div>
+      <div class="summary-grid" style="margin-bottom:14px;">
+        <div class="sum-box"><div class="sum-label">収入合計</div><div class="sum-val" id="repInc" style="color:var(--income)">¥0</div></div>
+        <div class="sum-box"><div class="sum-label">支出合計</div><div class="sum-val" id="repExp" style="color:var(--expense)">¥0</div></div>
+        <div class="sum-box"><div class="sum-label">収支差</div><div class="sum-val" id="repBal">¥0</div></div>
+      </div>
+      <canvas id="reportChart" height="220"></canvas>
+    </div>
+
+    <div class="card">
+      <div class="card-title">カテゴリー別予算の消化状況（月間）</div>
+      <div id="catBudgetProgress"></div>
+    </div>
+  </div>
+
+  <!-- 4. 設定（カテゴリー・予算・バックアップ） -->
+  <div id="view-settings" class="view">
+    <div class="card">
+      <div class="card-title">月間予算の設定</div>
+      <div class="form-group">
+        <label>対象（全体 または カテゴリー）</label>
+        <select id="budgetTarget"></select>
+      </div>
+      <div class="form-group">
+        <label>予算額（円）</label>
+        <input type="number" id="budgetAmount" inputmode="numeric" placeholder="例：50000" />
+      </div>
+      <button class="btn-primary" onclick="saveBudget()">予算を登録・更新</button>
+      <div id="budgetList" style="margin-top:12px;"></div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">カテゴリー管理</div>
+      <div style="display:flex; gap:6px; margin-bottom:10px;">
+        <select id="newCatType" style="width:100px;">
+          <option value="expense">支出</option>
+          <option value="income">収入</option>
+        </select>
+        <input type="text" id="newCatName" placeholder="新しいカテゴリー名" />
+        <button class="btn-sub" onclick="addCategory()">追加</button>
+      </div>
+      <div id="catManageList"></div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">データ管理（バックアップ / 復元）</div>
+      <div style="display:flex; gap:8px;">
+        <button class="btn-sub" style="flex:1;" onclick="exportData()">JSON書き出し</button>
+        <label class="btn-sub" style="flex:1; text-align:center; margin:0; cursor:pointer;">
+          JSON読み込み<input type="file" accept=".json" onchange="importData(event)" style="display:none;" />
+        </label>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- 編集モーダル -->
+<div class="modal" id="editModal">
+  <div class="modal-body">
+    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
+      <strong>明細の編集</strong>
+      <button class="btn-sub" onclick="closeEditModal()">閉じる</button>
+    </div>
+    <input type="hidden" id="editId" />
+    <div class="form-group"><label>金額</label><input type="number" id="editAmount" inputmode="numeric" /></div>
+    <div class="form-group"><label>日付</label><input type="date" id="editDate" /></div>
+    <div class="form-group"><label>カテゴリー</label><select id="editCategory"></select></div>
+    <div class="form-group"><label>メモ</label><input type="text" id="editMemo" /></div>
+    <div style="display:flex; gap:8px;">
+      <button class="btn-danger" style="flex:1; padding:14px; font-size:15px;" onclick="deleteTransaction()">削除</button>
+      <button class="btn-primary" style="flex:2; margin:0;" onclick="updateTransaction()">保存</button>
+    </div>
+  </div>
+</div>
+
+<nav>
+  <button class="nav-item active" onclick="switchTab('input', '入力', this)"><span class="nav-icon">✏️</span>入力</button>
+  <button class="nav-item" onclick="switchTab('calendar', 'カレンダー', this)"><span class="nav-icon">📅</span>カレンダー</button>
+  <button class="nav-item" onclick="switchTab('report', 'グラフ', this)"><span class="nav-icon">📊</span>グラフ</button>
+  <button class="nav-item" onclick="switchTab('settings', '設定', this)"><span class="nav-icon">⚙️</span>設定</button>
+</nav>
+
+<script>
+  const STORAGE_KEY = 'local_kakeibo_v1';
+  const todayStr = () => new Date().toLocaleDateString('sv-SE');
+
+  let state = JSON.parse(localStorage.getItem(STORAGE_KEY)) || {
+    categories: {
+      expense: ['食費', '日用品', '交通費', '交際費', '趣味・娯楽', '固定費', 'その他'],
+      income: ['給与', '副業', '臨時収入', 'その他']
+    },
+    transactions: [],
+    budgets: { 'ALL': 150000 }
+  };
+
+  let currentType = 'expense';
+  let calDate = new Date();
+  let selectedDate = todayStr();
+  let reportMode = 'month';
+  let reportDate = new Date();
+  let chartInstance = null;
+
+  function saveState() {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+  }
+
+  function yen(n) {
+    return '¥' + Number(n || 0).toLocaleString();
+  }
+
+  // Init
+  document.getElementById('inDate').value = todayStr();
+  refreshCategorySelect();
+  renderAll();
+
+  function switchTab(id, title, el) {
+    document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
+    document.getElementById('view-' + id).classList.add('active');
+    document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
+    el.classList.add('active');
+    document.getElementById('headerTitle').textContent = title;
+    renderAll();
+  }
+
+  function setType(type) {
+    currentType = type;
+    document.getElementById('btnTypeExp').classList.toggle('active', type === 'expense');
+    document.getElementById('btnTypeInc').classList.toggle('active', type === 'income');
+    refreshCategorySelect();
+  }
+
+  function refreshCategorySelect() {
+    const sel = document.getElementById('inCategory');
+    sel.innerHTML = state.categories[currentType].map(c => `<option value="${c}">${c}</option>`).join('');
+  }
+
+  function addTransaction() {
+    const amount = parseInt(document.getElementById('inAmount').value, 10);
+    const date = document.getElementById('inDate').value || todayStr();
+    const category = document.getElementById('inCategory').value;
+    const memo = document.getElementById('inMemo').value.trim();
+
+    if (!amount || amount <= 0) return alert('金額を入力してください');
+
+    state.transactions.push({
+      id: Date.now().toString(),
+      type: currentType,
+      amount,
+      date,
+      category,
+      memo
+    });
+    saveState();
+    document.getElementById('inAmount').value = '';
+    document.getElementById('inMemo').value = '';
+    selectedDate = date;
+    renderAll();
+    alert('登録しました');
+  }
+
+  function renderAll() {
+    renderHomeSummary();
+    renderCalendar();
+    renderDayList();
+    renderReport();
+    renderSettings();
+  }
+
+  function renderHomeSummary() {
+    const ym = todayStr().slice(0, 7);
+    const txs = state.transactions.filter(t => t.date.startsWith(ym));
+    const inc = txs.filter(t => t.type === 'income').reduce((s, t) => s + t.amount, 0);
+    const exp = txs.filter(t => t.type === 'expense').reduce((s, t) => s + t.amount, 0);
+
+    document.getElementById('homeInc').textContent = yen(inc);
+    document.getElementById('homeExp').textContent = yen(exp);
+    document.getElementById('homeBal').textContent = yen(inc - exp);
+
+    const area = document.getElementById('homeBudgetArea');
+    if (state.budgets['ALL']) {
+      const b = state.budgets['ALL'];
+      const pct = Math.min(100, Math.round((exp / b) * 100));
+      const rem = b - exp;
+      area.innerHTML = `
+        <div style="display:flex; justify-content:space-between; font-size:12px;">
+          <span>月間予算: ${yen(b)}</span>
+          <span style="font-weight:700; color:${rem < 0 ? 'var(--expense)' : 'var(--text)'}">残り ${yen(rem)}</span>
+        </div>
+        <div class="progress-wrap"><div class="progress-bar ${rem < 0 ? 'over' : ''}" style="width:${pct}%"></div></div>
+      `;
+    } else {
+      area.innerHTML = '';
+    }
+  }
+
+  // Calendar
+  function changeMonth(diff) {
+    calDate.setMonth(calDate.getMonth() + diff);
+    renderCalendar();
+  }
+
+  function renderCalendar() {
+    const y = calDate.getFullYear();
+    const m = calDate.getMonth();
+    const ym = `${y}-${String(m + 1).padStart(2, '0')}`;
+    document.getElementById('calMonthLabel').textContent = `${y}年 ${m + 1}月`;
+
+    const firstDow = new Date(y, m, 1).getDay();
+    const lastDay = new Date(y, m + 1, 0).getDate();
+    const dows = ['日', '月', '火', '水', '木', '金', '土'];
+
+    let html = dows.map(d => `<div class="cal-dow">${d}</div>`).join('');
+    for (let i = 0; i < firstDow; i++) html += `<div class="cal-cell empty"></div>`;
+
+    for (let d = 1; d <= lastDay; d++) {
+      const ds = `${ym}-${String(d).padStart(2, '0')}`;
+      const dayTxs = state.transactions.filter(t => t.date === ds);
+      const exp = dayTxs.filter(t => t.type === 'expense').reduce((s, t) => s + t.amount, 0);
+      const inc = dayTxs.filter(t => t.type === 'income').reduce((s, t) => s + t.amount, 0);
+      html += `
+        <div class="cal-cell ${ds === selectedDate ? 'selected' : ''}" onclick="selectCalDate('${ds}')">
+          <div class="cal-day">${d}</div>
+          <div>
+            ${inc ? `<div class="cal-inc">+${inc.toLocaleString()}</div>` : ''}
+            ${exp ? `<div class="cal-exp">-${exp.toLocaleString()}</div>` : ''}
+          </div>
+        </div>
+      `;
+    }
+    document.getElementById('calGrid').innerHTML = html;
+  }
+
+  function selectCalDate(ds) {
+    selectedDate = ds;
+    renderCalendar();
+    renderDayList();
+  }
+
+  function renderDayList() {
+    document.getElementById('selectedDateLabel').textContent = `${selectedDate} の明細`;
+    const list = state.transactions.filter(t => t.date === selectedDate);
+    const el = document.getElementById('dayTxList');
+    if (!list.length) {
+      el.innerHTML = `<div style="color:var(--sub); font-size:13px; padding:8px 0;">登録データはありません</div>`;
+      return;
+    }
+    el.innerHTML = list.map(t => `
+      <div class="tx-item" onclick="openEditModal('${t.id}')">
+        <div>
+          <div class="tx-cat">${t.category}</div>
+          <div class="tx-memo">${t.memo || 'メモなし'}</div>
+        </div>
+        <div class="tx-amt" style="color:${t.type === 'expense' ? 'var(--expense)' : 'var(--income)'}">
+          ${t.type === 'expense' ? '-' : '+'}${yen(t.amount)}
+        </div>
+      </div>
+    `).join('');
+  }
+
+  function quickAddOnSelectedDate() {
+    document.getElementById('inDate').value = selectedDate;
+    switchTab('input', '入力', document.querySelectorAll('.nav-item')[0]);
+  }
+
+  // Edit Modal
+  function openEditModal(id) {
+    const tx = state.transactions.find(t => t.id === id);
+    if (!tx) return;
+    document.getElementById('editId').value = tx.id;
+    document.getElementById('editAmount').value = tx.amount;
+    document.getElementById('editDate').value = tx.date;
+    document.getElementById('editMemo').value = tx.memo;
+    document.getElementById('editCategory').innerHTML = state.categories[tx.type]
+      .map(c => `<option value="${c}" ${c === tx.category ? 'selected' : ''}>${c}</option>`).join('');
+    document.getElementById('editModal').classList.add('open');
+  }
+
+  function closeEditModal() {
+    document.getElementById('editModal').classList.remove('open');
+  }
+
+  function updateTransaction() {
+    const id = document.getElementById('editId').value;
+    const tx = state.transactions.find(t => t.id === id);
+    if (!tx) return;
+    tx.amount = parseInt(document.getElementById('editAmount').value, 10) || tx.amount;
+    tx.date = document.getElementById('editDate').value;
+    tx.category = document.getElementById('editCategory').value;
+    tx.memo = document.getElementById('editMemo').value.trim();
+    saveState();
+    closeEditModal();
+    renderAll();
+  }
+
+  function deleteTransaction() {
+    const id = document.getElementById('editId').value;
+    if (!confirm('この明細を削除しますか？')) return;
+    state.transactions = state.transactions.filter(t => t.id !== id);
+    saveState();
+    closeEditModal();
+    renderAll();
+  }
+
+  // Report & Chart
+  function setReportMode(mode) {
+    reportMode = mode;
+    document.getElementById('repModeMonth').classList.toggle('active', mode === 'month');
+    document.getElementById('repModeYear').classList.toggle('active', mode === 'year');
+    renderReport();
+  }
+
+  function changeReportPeriod(diff) {
+    if (reportMode === 'month') reportDate.setMonth(reportDate.getMonth() + diff);
+    else reportDate.setFullYear(reportDate.getFullYear() + diff);
+    renderReport();
+  }
+
+  function renderReport() {
+    const y = reportDate.getFullYear();
+    const m = reportDate.getMonth() + 1;
+    const prefix = reportMode === 'month' ? `${y}-${String(m).padStart(2, '0')}` : `${y}-`;
+    document.getElementById('repPeriodLabel').textContent = reportMode === 'month' ? `${y}年 ${m}月` : `${y}年`;
+
+    const txs = state.transactions.filter(t => t.date.startsWith(prefix));
+    const inc = txs.filter(t => t.type === 'income').reduce((s, t) => s + t.amount, 0);
+    const exp = txs.filter(t => t.type === 'expense').reduce((s, t) => s + t.amount, 0);
+
+    document.getElementById('repInc').textContent = yen(inc);
+    document.getElementById('repExp').textContent = yen(exp);
+    document.getElementById('repBal').textContent = yen(inc - exp);
+
+    const ctx = document.getElementById('reportChart').getContext('2d');
+    if (chartInstance) chartInstance.destroy();
+
+    if (reportMode === 'month') {
+      const map = {};
+      txs.filter(t => t.type === 'expense').forEach(t => map[t.category] = (map[t.category] || 0) + t.amount);
+      chartInstance = new Chart(ctx, {
+        type: 'doughnut',
+        data: {
+          labels: Object.keys(map),
+          datasets: [{ data: Object.values(map), backgroundColor: ['#ff3b30','#ff9500','#ffcc00','#34c759','#007aff','#5856d6','#af52de','#8e8e93'] }]
+        }
+      });
+    } else {
+      const monthly = Array(12).fill(0);
+      txs.filter(t => t.type === 'expense').forEach(t => {
+        const mo = parseInt(t.date.slice(5, 7), 10) - 1;
+        monthly[mo] += t.amount;
+      });
+      chartInstance = new Chart(ctx, {
+        type: 'bar',
+        data: {
+          labels: ['1月','2月','3月','4月','5月','6月','7月','8月','9月','10月','11月','12月'],
+          datasets: [{ label: '月別支出', data: monthly, backgroundColor: '#007aff', borderRadius: 4 }]
+        }
+      });
+    }
+
+    // Category budget progress (for selected month)
+    const ym = `${y}-${String(m).padStart(2, '0')}`;
+    const monthExp = state.transactions.filter(t => t.type === 'expense' && t.date.startsWith(ym));
+    const bpEl = document.getElementById('catBudgetProgress');
+    const entries = Object.entries(state.budgets);
+    if (!entries.length) {
+      bpEl.innerHTML = `<div style="color:var(--sub); font-size:13px;">予算が未登録です</div>`;
+      return;
+    }
+    bpEl.innerHTML = entries.map(([key, limit]) => {
+      const used = key === 'ALL'
+        ? monthExp.reduce((s, t) => s + t.amount, 0)
+        : monthExp.filter(t => t.category === key).reduce((s, t) => s + t.amount, 0);
+      const pct = Math.min(100, Math.round((used / limit) * 100));
+      const label = key === 'ALL' ? '全体予算' : key;
+      return `
+        <div style="margin-bottom:10px;">
+          <div style="display:flex; justify-content:space-between; font-size:13px;">
+            <strong>${label}</strong>
+            <span>${yen(used)} / ${yen(limit)}</span>
+          </div>
+          <div class="progress-wrap"><div class="progress-bar ${used > limit ? 'over' : ''}" style="width:${pct}%"></div></div>
+        </div>
+      `;
+    }).join('');
+  }
+
+  // Settings (Budget & Categories)
+  function renderSettings() {
+    const targets = ['<option value="ALL">全体予算</option>']
+      .concat(state.categories.expense.map(c => `<option value="${c}">${c}</option>`));
+    document.getElementById('budgetTarget').innerHTML = targets.join('');
+
+    document.getElementById('budgetList').innerHTML = Object.entries(state.budgets).map(([k, v]) => `
+      <div class="tx-item">
+        <span>${k === 'ALL' ? '全体予算' : k}: <strong>${yen(v)}</strong></span>
+        <button class="btn-danger" onclick="deleteBudget('${k}')">削除</button>
+      </div>
+    `).join('');
+
+    const renderCats = (type, label) => state.categories[type].map(c => `
+      <div class="tx-item">
+        <span>[${label}] ${c}</span>
+        <button class="btn-danger" onclick="deleteCategory('${type}', '${c}')">削除</button>
+      </div>
+    `).join('');
+
+    document.getElementById('catManageList').innerHTML =
+      renderCats('expense', '支出') + renderCats('income', '収入');
+  }
+
+  function saveBudget() {
+    const target = document.getElementById('budgetTarget').value;
+    const amt = parseInt(document.getElementById('budgetAmount').value, 10);
+    if (!amt || amt <= 0) return alert('予算額を入力してください');
+    state.budgets[target] = amt;
+    saveState();
+    document.getElementById('budgetAmount').value = '';
+    renderAll();
+  }
+
+  function deleteBudget(key) {
+    delete state.budgets[key];
+    saveState();
+    renderAll();
+  }
+
+  function addCategory() {
+    const type = document.getElementById('newCatType').value;
+    const name = document.getElementById('newCatName').value.trim();
+    if (!name) return;
+    if (!state.categories[type].includes(name)) {
+      state.categories[type].push(name);
+      saveState();
+      refreshCategorySelect();
+      renderAll();
+    }
+    document.getElementById('newCatName').value = '';
+  }
+
+  function deleteCategory(type, name) {
+    if (state.categories[type].length <= 1) return alert('最低1つはカテゴリーが必要です');
+    state.categories[type] = state.categories[type].filter(c => c !== name);
+    saveState();
+    refreshCategorySelect();
+    renderAll();
+  }
+
+  // Backup
+  function exportData() {
+    const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `kakeibo_backup_${todayStr()}.json`;
+    a.click();
+  }
+
+  function importData(e) {
+    const file = e.target.files[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      try {
+        state = JSON.parse(reader.result);
+        saveState();
+        refreshCategorySelect();
+        renderAll();
+        alert('データを復元しました');
+      } catch {
+        alert('ファイルの形式が正しくありません');
+      }
+    };
+    reader.readAsText(file);
+  }
+</script>
+</body>
+</html>
